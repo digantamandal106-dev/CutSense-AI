@@ -120,18 +120,25 @@ start_app.bat
 
 This launches the backend (`start_backend.bat` → `http://127.0.0.1:8000`) and frontend (`start_frontend.bat` → `http://localhost:5173`) in separate titled windows and opens your default browser automatically.
 
-### Running Manually
+### Running Manually (Two PowerShell Terminals)
 
-- **Backend (from `backend/`):**
+Open two PowerShell terminals inside your `CutSense AI` folder:
+
+- **Terminal 1 — Backend (`http://127.0.0.1:8000`):**
   ```powershell
   Set-Location backend
   .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
   ```
-- **Frontend (from `frontend/`):**
+  Health check: `http://127.0.0.1:8000/api/health` *(or run `.\start_backend.bat`)*
+
+- **Terminal 2 — Frontend (`http://localhost:5173`):**
   ```powershell
   Set-Location frontend
   npm run dev -- --host localhost --port 5173
   ```
+  *(or run `.\start_frontend.bat`)*
+
+Then open **`http://localhost:5173`** in your browser. Press `Ctrl + C` in either terminal to stop it.
 
 ---
 
