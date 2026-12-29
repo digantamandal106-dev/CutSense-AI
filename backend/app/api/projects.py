@@ -26,6 +26,7 @@ from app.services.export_service import (
 )
 from app.services.project_service import (
     create_project_from_upload,
+    delete_project_by_id,
     get_project_by_id,
     get_recent_projects,
 )
@@ -97,6 +98,28 @@ def read_project(project_id: str) -> ProjectResponse:
             detail="Project not found.",
         )
     return ProjectResponse(**project)
+
+
+@router.delete("/{project_id}")
+def remove_project(project_id: str) -> dict[str, bool | str]:
+    """Delete a saved project from SQLite and remove its local project/export folders."""
+    try:
+        deleted = delete_project_by_id(project_id)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=(
+                "Project database record was removed, but some local files could not be "
+                "deleted. Close any app using this project's video or audio and remove the "
+                "leftover folder manually."
+            ),
+        ) from exc
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found.",
+        )
+    return {"deleted": True, "project_id": project_id}
 
 
 @router.post("/{project_id}/vad", response_model=VadResultResponse)

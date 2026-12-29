@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   checkHealth,
+  deleteProject,
   getAnalysisResults,
   getProject,
   getVadResults,
@@ -101,6 +102,8 @@ function HomePage({ onOpenEditor }) {
   const [projectsError, setProjectsError] = useState('')
   const [activeProject, setActiveProject] = useState(null)
   const [loadingProjectId, setLoadingProjectId] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState('')
+  const [deletingProjectId, setDeletingProjectId] = useState('')
 
   const [vadResult, setVadResult] = useState(null)
   const [vadRunning, setVadRunning] = useState(false)
@@ -196,6 +199,7 @@ function HomePage({ onOpenEditor }) {
     try {
       const created = await uploadVideo(selectedFile)
       activeProjectIdRef.current = created.id
+      setConfirmDeleteId('')
       setActiveProject(created)
       setVadResult(null)
       setAnalysisResult(null)
@@ -220,6 +224,7 @@ function HomePage({ onOpenEditor }) {
 
   const handleSelectProject = async (project) => {
     activeProjectIdRef.current = project.id
+    setConfirmDeleteId('')
     setLoadingProjectId(project.id)
     setUploadError('')
     setUploadSuccess('')
@@ -290,6 +295,54 @@ function HomePage({ onOpenEditor }) {
           setLoadingSavedResults(false)
         }
       }
+    }
+  }
+
+  const handleRequestDelete = (projectId, event) => {
+    event?.stopPropagation()
+    if (deletingProjectId) {
+      return
+    }
+    setConfirmDeleteId(projectId)
+    setUploadError('')
+  }
+
+  const handleCancelDelete = (event) => {
+    event?.stopPropagation()
+    setConfirmDeleteId('')
+  }
+
+  const handleConfirmDelete = async (project, event) => {
+    event?.stopPropagation()
+    if (deletingProjectId || backendStatus !== 'connected') {
+      return
+    }
+
+    setDeletingProjectId(project.id)
+    setUploadError('')
+    setUploadSuccess('')
+    setAnalysisError('')
+
+    try {
+      await deleteProject(project.id)
+      setProjects((prev) => prev.filter((item) => item.id !== project.id))
+      if (activeProjectIdRef.current === project.id) {
+        activeProjectIdRef.current = ''
+        setActiveProject(null)
+        setVadResult(null)
+        setAnalysisResult(null)
+        setLoadingSavedResults(false)
+      }
+      setConfirmDeleteId('')
+      setUploadSuccess(
+        `Deleted project "${project.source_filename}" and its local media/export folders.`,
+      )
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Failed to delete saved project.',
+      )
+    } finally {
+      setDeletingProjectId('')
     }
   }
 
@@ -495,13 +548,56 @@ function HomePage({ onOpenEditor }) {
             <div className="cs-result">
               <div className="cs-result-header">
                 <h3 className="cs-result-title">Project Details</h3>
-                <span
-                  className={`cs-pill ${
-                    activeProject.audio_ready ? 'cs-pill-ok' : 'cs-pill-warn'
-                  }`}
-                >
-                  {activeProject.audio_ready ? 'WAV Ready' : 'WAV Missing'}
-                </span>
+                <div className="cs-header-actions">
+                  <span
+                    className={`cs-pill ${
+                      activeProject.audio_ready ? 'cs-pill-ok' : 'cs-pill-warn'
+                    }`}
+                  >
+                    {activeProject.audio_ready ? 'WAV Ready' : 'WAV Missing'}
+                  </span>
+                  {confirmDeleteId === activeProject.id ? (
+                    <div className="cs-delete-confirm-inline">
+                      <button
+                        type="button"
+                        className="cs-button cs-button-sm cs-button-danger"
+                        onClick={(e) => handleConfirmDelete(activeProject, e)}
+                        disabled={
+                          Boolean(deletingProjectId) ||
+                          vadRunning ||
+                          analysisRunning ||
+                          backendStatus !== 'connected'
+                        }
+                      >
+                        {deletingProjectId === activeProject.id
+                          ? 'Deleting…'
+                          : 'Confirm Delete'}
+                      </button>
+                      <button
+                        type="button"
+                        className="cs-button cs-button-sm"
+                        onClick={handleCancelDelete}
+                        disabled={deletingProjectId === activeProject.id}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="cs-button cs-button-sm cs-button-danger-ghost"
+                      onClick={(e) => handleRequestDelete(activeProject.id, e)}
+                      disabled={
+                        Boolean(deletingProjectId) ||
+                        vadRunning ||
+                        analysisRunning ||
+                        backendStatus !== 'connected'
+                      }
+                    >
+                      Delete Project
+                    </button>
+                  )}
+                </div>
               </div>
 
               {metadata.is_vfr && (
@@ -830,65 +926,115 @@ function HomePage({ onOpenEditor }) {
               {projects.map((project) => {
                 const isActive = activeProject?.id === project.id
                 const isLoading = loadingProjectId === project.id
+                const isDeleting = deletingProjectId === project.id
+                const isConfirming = confirmDeleteId === project.id
+                const isBusy = isActive && (vadRunning || analysisRunning)
                 const isAnalyzed = project.status === 'analyzed'
                 const isVadDone = project.status === 'vad_completed'
                 return (
                   <li key={project.id}>
-                    <button
-                      type="button"
-                      className={`cs-project-item ${
-                        isActive ? 'cs-project-item-active' : ''
+                    <div
+                      className={`cs-project-card ${
+                        isActive ? 'cs-project-card-active' : ''
                       }`}
-                      onClick={() => handleSelectProject(project)}
-                      disabled={isLoading}
                     >
-                      <div className="cs-project-top">
-                        <span className="cs-project-name">
-                          {project.source_filename}
-                        </span>
-                        <span
-                          className={`cs-pill ${
-                            isAnalyzed
-                              ? 'cs-pill-accent'
-                              : isVadDone
-                                ? 'cs-pill-info'
-                                : project.audio_ready
-                                  ? 'cs-pill-ok'
-                                  : 'cs-pill-warn'
-                          }`}
-                        >
-                          {isLoading
-                            ? 'Loading…'
-                            : isAnalyzed
-                              ? 'Analyzed'
-                              : isVadDone
-                                ? 'VAD Done'
-                                : project.audio_ready
-                                  ? 'Ready'
-                                  : 'No WAV'}
-                        </span>
-                      </div>
-                      <div className="cs-project-meta">
-                        <span>
-                          {formatDuration(project.metadata?.duration_seconds)}
-                        </span>
-                        <span>·</span>
-                        <span>
-                          {project.metadata?.width && project.metadata?.height
-                            ? `${project.metadata.width}×${project.metadata.height}`
-                            : 'Audio'}
-                        </span>
-                        {project.metadata?.is_vfr && (
-                          <>
-                            <span>·</span>
-                            <span className="cs-vfr-tag">VFR</span>
-                          </>
+                      <button
+                        type="button"
+                        className="cs-project-item-main"
+                        onClick={() => handleSelectProject(project)}
+                        disabled={isLoading || isDeleting}
+                      >
+                        <div className="cs-project-top">
+                          <span className="cs-project-name">
+                            {project.source_filename}
+                          </span>
+                          <span
+                            className={`cs-pill ${
+                              isAnalyzed
+                                ? 'cs-pill-accent'
+                                : isVadDone
+                                  ? 'cs-pill-info'
+                                  : project.audio_ready
+                                    ? 'cs-pill-ok'
+                                    : 'cs-pill-warn'
+                            }`}
+                          >
+                            {isLoading
+                              ? 'Loading…'
+                              : isAnalyzed
+                                ? 'Analyzed'
+                                : isVadDone
+                                  ? 'VAD Done'
+                                  : project.audio_ready
+                                    ? 'Ready'
+                                    : 'No WAV'}
+                          </span>
+                        </div>
+                        <div className="cs-project-meta">
+                          <span>
+                            {formatDuration(project.metadata?.duration_seconds)}
+                          </span>
+                          <span>·</span>
+                          <span>
+                            {project.metadata?.width && project.metadata?.height
+                              ? `${project.metadata.width}×${project.metadata.height}`
+                              : 'Audio'}
+                          </span>
+                          {project.metadata?.is_vfr && (
+                            <>
+                              <span>·</span>
+                              <span className="cs-vfr-tag">VFR</span>
+                            </>
+                          )}
+                        </div>
+                        <div className="cs-project-date">
+                          {formatTimestamp(project.created_at)}
+                        </div>
+                      </button>
+
+                      <div className="cs-project-actions">
+                        {isConfirming ? (
+                          <div className="cs-delete-confirm-inline">
+                            <span className="cs-delete-confirm-label">
+                              Delete local files?
+                            </span>
+                            <button
+                              type="button"
+                              className="cs-button cs-button-sm cs-button-danger"
+                              onClick={(e) => handleConfirmDelete(project, e)}
+                              disabled={
+                                Boolean(deletingProjectId) ||
+                                isBusy ||
+                                backendStatus !== 'connected'
+                              }
+                            >
+                              {isDeleting ? 'Deleting…' : 'Confirm Delete'}
+                            </button>
+                            <button
+                              type="button"
+                              className="cs-button cs-button-sm"
+                              onClick={handleCancelDelete}
+                              disabled={isDeleting}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="cs-button cs-button-sm cs-button-danger-ghost"
+                            onClick={(e) => handleRequestDelete(project.id, e)}
+                            disabled={
+                              Boolean(deletingProjectId) ||
+                              isBusy ||
+                              backendStatus !== 'connected'
+                            }
+                          >
+                            Delete
+                          </button>
                         )}
                       </div>
-                      <div className="cs-project-date">
-                        {formatTimestamp(project.created_at)}
-                      </div>
-                    </button>
+                    </div>
                   </li>
                 )
               })}

@@ -169,6 +169,18 @@ def get_project(project_id: str, db_path: Path = DB_PATH) -> dict[str, Any] | No
     return _row_to_dict(row) if row is not None else None
 
 
+def delete_project(project_id: str, db_path: Path = DB_PATH) -> bool:
+    """Delete a project row (cascading to child tables) and return True if deleted."""
+    init_db(db_path)
+    with closing(_connect(db_path)) as conn:
+        with conn:
+            cursor = conn.execute(
+                "DELETE FROM projects WHERE id = ?",
+                (project_id,),
+            )
+            return cursor.rowcount > 0
+
+
 def upsert_vad_result(
     *,
     project_id: str,

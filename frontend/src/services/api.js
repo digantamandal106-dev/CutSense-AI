@@ -57,6 +57,23 @@ export async function getProject(projectId, signal) {
   return response.json()
 }
 
+export async function deleteProject(projectId, signal) {
+  const response = await fetch(
+    `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}`,
+    {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+      signal,
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to delete project'))
+  }
+
+  return response.json()
+}
+
 export async function uploadVideo(file, signal) {
   const formData = new FormData()
   formData.append('file', file)

@@ -9,13 +9,15 @@ from typing import Any
 from fastapi import UploadFile
 
 from app.engines.audio_extractor import extract_audio, probe_video
-from app.models.database import get_project, insert_project, list_projects
+from app.models.database import delete_project, get_project, insert_project, list_projects
 from app.utils.paths import (
     DB_PATH,
+    EXPORTS_DIR,
     PROJECTS_DIR,
     derive_project_name,
     ensure_projects_dir,
     generate_project_id,
+    get_export_dir,
     get_project_dir,
     is_audio_file_ready,
     sanitize_filename,
@@ -160,3 +162,42 @@ def get_project_by_id(project_id: str, *, db_path: Path = DB_PATH) -> dict[str, 
         return None
     record = get_project(safe_id, db_path=db_path)
     return to_public_project(record) if record is not None else None
+
+
+def delete_project_by_id(
+    project_id: str,
+    *,
+    projects_dir: Path = PROJECTS_DIR,
+    exports_dir: Path = EXPORTS_DIR,
+    db_path: Path = DB_PATH,
+) -> bool:
+    """Delete a project's SQLite rows (cascading) and strictly scoped disk directories."""
+    try:
+        safe_id = validate_project_id(project_id)
+    except ValueError:
+        return False
+
+    if get_project(safe_id, db_path=db_path) is None:
+        return False
+
+    projects_base = projects_dir.resolve()
+    exports_base = exports_dir.resolve()
+    project_dir = get_project_dir(safe_id, projects_dir=projects_base)
+    export_dir = get_export_dir(safe_id, exports_dir=exports_base)
+
+    # Extra defense-in-depth boundary check before any recursive delete.
+    if not project_dir.is_relative_to(projects_base) or project_dir == projects_base:
+        raise ValueError("Resolved project directory escapes the projects root.")
+    if not export_dir.is_relative_to(exports_base) or export_dir == exports_base:
+        raise ValueError("Resolved export directory escapes the exports root.")
+
+    # Delete SQLite row first so startup recovery will not resurrect this project.
+    if not delete_project(safe_id, db_path=db_path):
+        return False
+
+    if project_dir.is_dir():
+        shutil.rmtree(project_dir, ignore_errors=False)
+    if export_dir.is_dir():
+        shutil.rmtree(export_dir, ignore_errors=False)
+
+    return True

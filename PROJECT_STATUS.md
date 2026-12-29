@@ -17,6 +17,7 @@
 | Phase 8 | Final Video & Audio Export (FFmpeg MP4 & WAV Rendering) | Completed |
 | Phase 9 | Testing, Resilience & Optimization | Completed |
 | Phase 10 | Final GitHub Documentation, LICENSE & Windows Launcher Scripts | Completed |
+| v1.1 | Safe Delete Saved Project (Backend API + Inline 2-Step UI + Tests) | Completed |
 
 ## Verified Local Environment
 
@@ -114,7 +115,7 @@
 
 ## Running Local Servers
 
-- **Backend:** `http://127.0.0.1:8000` (PID `18652`, task `task-564`)
+- **Backend:** `http://127.0.0.1:8000` (PID `14972`, task `task-647`)
 - **Frontend:** `http://localhost:5173/` (Vite `v8.4.6`, task `task-107`)
 
 ## Known Issues
@@ -149,6 +150,32 @@
 - **Frontend `npm run build`:** `vite v8.4.6` built in `117ms` (`dist/assets/index-EZWNaIEg.css 16.59 kB`, `dist/assets/index-DJjfpy8e.js 358.15 kB`), exit code `0` (PASS).
 - **No `git add`, `git commit`, or `git push` performed.**
 
+## v1.1 Enhancement — Delete Saved Project
+
+### Created
+- `tests/test_project_deletion.py` — isolated temp-directory tests verifying SQLite cascade deletion across all 4 tables, strict `projects/<id>/` & `exports/<id>/` folder cleanup, preservation of sibling project + sentinel files, no resurrection by `recover_projects_from_disk()`, `404` on nonexistent/traversal IDs, and sanitized `500` on Windows `PermissionError`/`OSError`.
+
+### Modified
+- `backend/app/models/database.py` — added `delete_project()` (`PRAGMA foreign_keys = ON`, cascading deletes, returns `bool`).
+- `backend/app/services/project_service.py` — added `delete_project_by_id()` (UUID validation, SQLite delete first, strict `is_relative_to` + non-root boundary checks, `shutil.rmtree(..., ignore_errors=False)`).
+- `backend/app/api/projects.py` — added `DELETE /api/projects/{project_id}` returning `{"deleted": true, "project_id": project_id}` (`200`), `404` for invalid/missing projects, and sanitized `500` on `OSError` (zero raw OS paths).
+- `frontend/src/services/api.js` — added `deleteProject()`.
+- `frontend/src/pages/HomePage.jsx` — restructured Recent Projects rows into non-nested card containers with inline 2-step **Delete** → **Confirm Delete** / **Cancel** confirmation (also added to Project Details header), clearing active state & showing confirmation banner on success.
+- `frontend/src/styles/app.css` — added `.cs-project-card`, `.cs-project-item-main`, `.cs-project-actions`, `.cs-header-actions`, `.cs-button-danger`, `.cs-button-danger-ghost`, and `.cs-delete-confirm-inline`.
+
+### Verification Results (v1.1)
+- **Full `unittest` suite:** `Ran 43 tests in 5.696s` — **`OK`** (exit code `0`).
+- **Frontend `npm run lint`:** exit code `0` (0 errors, 0 warnings).
+- **Frontend `npm run build`:** `vite v8.4.6` built in `124ms` (`dist/assets/index-BzUet-Mu.css 17.24 kB`, `dist/assets/index-zRBW9oi5.js 360.26 kB`), exit code `0`.
+- **Live HTTP smoke checks (restarted backend `task-647` PID `14972`):**
+  - `GET /api/health` → `200` (PASS)
+  - `GET /openapi.json` → `/api/projects/{project_id}` methods: `['delete', 'get']` (PASS)
+  - `DELETE /api/projects/0000...` → `404`, `{"detail":"Project not found."}` (PASS)
+  - `DELETE /api/projects/..%2F..%2Fetc%2Fpasswd` → `404`, `{"detail":"Not Found"}` (PASS)
+  - `DELETE /api/projects/not-a-valid-uuid` → `404`, `{"detail":"Project not found."}` (PASS)
+  - `GET /api/projects` → `200`, `real_project_intact=True`, `count=2` (PASS)
+  - `GET http://localhost:5173/` → `200`, `title_ok=True` (PASS)
+
 ## Next Recommended Task
 
-- Review `git status --short` and `git diff`, optionally add screenshots under `docs/screenshots/`, and run `git add` / `git commit` / `git push` yourself when ready to publish to GitHub.
+- Refresh `http://localhost:5173/` to verify the **Delete** → **Confirm Delete** / **Cancel** UI on any test project you want to remove, then review `git status --short` and commit/push v1.1 when ready.
