@@ -1,0 +1,52 @@
+# Python virtual environments
+.venv/
+venv/
+backend/.venv/
+
+# Python cache & compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+
+# Large model weights, project data, and exported media (preserve .gitkeep)
+models/*
+!models/.gitkeep
+projects/*
+!projects/.gitkeep
+exports/*
+!exports/.gitkeep
+
+# Media & model binary artifacts anywhere in repo
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.wav
+*.mp3
+*.pt
+*.onnx
+*.bin
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db
