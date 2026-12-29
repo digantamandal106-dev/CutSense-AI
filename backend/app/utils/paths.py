@@ -8,13 +8,16 @@ from fastapi import UploadFile
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 PROJECTS_DIR = PROJECT_ROOT / "projects"
+EXPORTS_DIR = PROJECT_ROOT / "exports"
 DB_PATH = PROJECTS_DIR / "cutsense.db"
 
 ALLOWED_VIDEO_EXTENSIONS = frozenset({".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"})
+ALLOWED_EXPORT_EXTENSIONS = frozenset({".xml", ".json", ".mp4", ".wav"})
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024  # 4 GB local limit
 UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1 MB chunks
 
 _UNSAFE_CHARS_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_SAFE_EXPORT_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _PROJECT_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 
 
@@ -128,6 +131,27 @@ def resolve_internal_path(stored_path: str) -> Path:
     return (PROJECT_ROOT / candidate).resolve()
 
 
+def resolve_project_media_path(
+    stored_path: str | None,
+    *,
+    projects_dir: Path = PROJECTS_DIR,
+) -> Path | None:
+    """Return a resolved media file path only if it exists and stays inside projects_dir."""
+    if not stored_path:
+        return None
+    try:
+        base = projects_dir.resolve()
+        candidate = Path(stored_path)
+        resolved = candidate.resolve() if candidate.is_absolute() else (PROJECT_ROOT / candidate).resolve()
+        if not resolved.is_relative_to(base):
+            return None
+        if not resolved.is_file() or resolved.stat().st_size <= 0:
+            return None
+        return resolved
+    except (OSError, ValueError):
+        return None
+
+
 def is_audio_file_ready(audio_path: str | None) -> bool:
     """Check whether the stored audio WAV path exists and is non-empty on disk."""
     if not audio_path:
@@ -137,3 +161,47 @@ def is_audio_file_ready(audio_path: str | None) -> bool:
         return resolved.is_file() and resolved.stat().st_size > 0
     except OSError:
         return False
+
+
+def get_export_dir(project_id: str, exports_dir: Path = EXPORTS_DIR) -> Path:
+    """Return a boundary-checked directory path for a project inside exports_dir."""
+    safe_id = validate_project_id(project_id)
+    base = exports_dir.resolve()
+    target = (base / safe_id).resolve()
+    if target.parent != base:
+        raise ValueError("Resolved export path escapes the exports directory.")
+    return target
+
+
+def sanitize_export_filename(filename: str | None) -> str:
+    """Strictly validate an export filename (single path segment, .xml/.json only)."""
+    if not filename or not isinstance(filename, str):
+        raise ValueError("Invalid export filename.")
+    if "\x00" in filename or "/" in filename or "\\" in filename or ".." in filename:
+        raise ValueError("Invalid export filename.")
+    if not _SAFE_EXPORT_NAME_RE.fullmatch(filename):
+        raise ValueError("Invalid export filename.")
+    ext = PurePosixPath(filename).suffix.lower()
+    if ext not in ALLOWED_EXPORT_EXTENSIONS:
+        raise ValueError("Unsupported export file extension.")
+    return filename
+
+
+def resolve_export_file_path(
+    project_id: str,
+    filename: str,
+    *,
+    exports_dir: Path = EXPORTS_DIR,
+) -> Path | None:
+    """Resolve an export file strictly inside EXPORTS_DIR/<project_id>/."""
+    try:
+        export_dir = get_export_dir(project_id, exports_dir=exports_dir)
+        safe_name = sanitize_export_filename(filename)
+        resolved = (export_dir / safe_name).resolve()
+        if resolved.parent != export_dir or not resolved.is_relative_to(exports_dir.resolve()):
+            return None
+        if not resolved.is_file() or resolved.stat().st_size <= 0:
+            return None
+        return resolved
+    except (OSError, ValueError):
+        return None

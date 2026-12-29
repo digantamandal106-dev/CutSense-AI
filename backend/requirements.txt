@@ -2,3 +2,16 @@ fastapi
 uvicorn[standard]
 pydantic
 python-multipart
+
+# Phase 3: Voice Detection (CPU-only ONNX, 0 MB GPU VRAM)
+# Install CPU-only torch FIRST before silero-vad[onnx-cpu] to avoid pulling ~2.5 GB CUDA wheels:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install "silero-vad[onnx-cpu]" soundfile
+torch
+silero-vad[onnx-cpu]
+soundfile
+
+# Phase 4: Local Transcription (Faster-Whisper + Windows CUDA 12 runtime DLLs)
+faster-whisper
+nvidia-cublas-cu12
+nvidia-cudnn-cu12
